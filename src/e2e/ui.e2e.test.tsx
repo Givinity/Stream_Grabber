@@ -155,6 +155,22 @@ describe('UI E2E flows with mocked Tauri IPC', () => {
     await waitFor(() => expect(mockIpc.cancelDownload).toHaveBeenCalledWith('completed-e2e', true));
   });
 
+  it('allows removing a failed task from the queue', async () => {
+    const user = userEvent.setup();
+    const task = {
+      id: 'failed-e2e', url: metadata.webpageUrl, title: metadata.title, thumbnailUrl: null,
+      formatSpec: '18', sectionRange: null, outputDir: '/videos', filePath: null,
+      status: 'Failed' as const, downloadedBytes: 0, totalBytes: 0, errorMessage: 'Ошибка загрузки',
+      createdAt: 1, updatedAt: 1,
+    };
+    render(<DownloadItem task={task} />);
+
+    await user.click(screen.getByTestId('delete-download-failed-e2e'));
+    expect(screen.getByRole('dialog').textContent).toContain('Удалить задачу?');
+    await user.click(screen.getByTestId('confirm-destructive-action'));
+    await waitFor(() => expect(mockIpc.cancelDownload).toHaveBeenCalledWith('failed-e2e', false));
+  });
+
   it('renders every download lifecycle state with a readable label', () => {
     const task = {
       id: 'state-e2e', url: metadata.webpageUrl, title: metadata.title, thumbnailUrl: null,

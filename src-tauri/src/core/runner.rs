@@ -115,10 +115,13 @@ where
     let mut command = Command::new(yt_dlp);
     command
         .arg("--newline")
+        // `--print` implies quiet mode in yt-dlp; explicitly re-enable
+        // progress so the progress template continues to reach stdout.
+        .arg("--progress")
         .arg("--no-playlist")
         .arg("--continue")
         .arg("--progress-template")
-        .arg("download:PROG|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.speed)s|%(progress.eta)s")
+        .arg("download:PROG|%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s")
         .arg("--progress-template")
         .arg("postprocess:POST|%(progress.status)s")
         .arg("--print")
@@ -198,8 +201,11 @@ where
             continue;
         }
         match parse_line(task_id, &line) {
-            Ok(Some(event @ RunnerEvent::Progress(_))) if throttler.should_emit(Instant::now()) => {
-                emit(event)
+            Ok(Some(RunnerEvent::Progress(progress)))
+                if throttler.should_emit(Instant::now())
+                    || progress.percent.is_some_and(|percent| percent >= 100.0) =>
+            {
+                emit(RunnerEvent::Progress(progress))
             }
             Ok(Some(RunnerEvent::PostProcessing)) => emit(RunnerEvent::PostProcessing),
             Ok(Some(_)) | Ok(None) => {}

@@ -24,6 +24,7 @@ export function formatEta(seconds: number | null): string {
 }
 
 export function taskPercent(task: DownloadTask, percent?: number | null): number {
+  if (task.status === 'Completed') return 100;
   if (percent !== null && percent !== undefined && Number.isFinite(percent)) {
     return Math.max(0, Math.min(100, percent));
   }
@@ -55,6 +56,7 @@ export function DownloadItem({ task }: DownloadItemProps) {
   const [actionError, setActionError] = useState<string | null>(null);
   const percent = taskPercent(task, progress?.percent);
   const actionable = task.status !== 'Completed' && task.status !== 'Failed';
+  const terminal = task.status === 'Completed' || task.status === 'Failed';
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -110,7 +112,7 @@ export function DownloadItem({ task }: DownloadItemProps) {
           <button type="button" data-testid={`cancel-download-${task.id}`} disabled={busy} onClick={() => { setDeleteFiles(false); setConfirmOpen(true); }}>
             Отмена
           </button>
-        ) : task.status === 'Completed' ? (
+        ) : terminal ? (
           <button type="button" data-testid={`delete-download-${task.id}`} disabled={busy} onClick={() => { setDeleteFiles(false); setConfirmOpen(true); }}>
             Удалить
           </button>
@@ -118,11 +120,17 @@ export function DownloadItem({ task }: DownloadItemProps) {
       </div>
       {confirmOpen ? (
         <ConfirmDialog
-          title={task.status === 'Completed' ? 'Удалить загрузку?' : 'Отменить загрузку?'}
-          description={task.status === 'Completed'
-            ? 'Задача будет удалена из списка. Файл останется, если не выбрать удаление.'
+          title={task.status === 'Completed'
+            ? 'Удалить загрузку?'
+            : task.status === 'Failed'
+              ? 'Удалить задачу?'
+              : 'Отменить загрузку?'}
+          description={terminal
+            ? task.filePath
+              ? 'Задача будет удалена из списка. Файл останется, если не выбрать удаление.'
+              : 'Задача будет удалена из списка.'
             : 'Загрузка будет остановлена и удалена из очереди.'}
-          confirmLabel={task.status === 'Completed' ? 'Удалить задачу' : 'Отменить загрузку'}
+          confirmLabel={terminal ? 'Удалить задачу' : 'Отменить загрузку'}
           onClose={() => setConfirmOpen(false)}
           onConfirm={() => void confirmCancel()}
         >

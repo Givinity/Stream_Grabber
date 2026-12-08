@@ -3,6 +3,8 @@
 
 scenario="${FAKE_YTDLP_SCENARIO:-progress}"
 print_file=0
+progress_flag=0
+show_progress=1
 slow=0
 
 for arg in "$@"; do
@@ -25,24 +27,35 @@ for arg in "$@"; do
     if [ "$arg" = "--print" ]; then
         print_file=1
     fi
+    if [ "$arg" = "--progress" ]; then
+        progress_flag=1
+    fi
 done
+
+# yt-dlp's --print option implies quiet mode. The runner must pass --progress
+# to keep the machine-readable progress template active.
+if [ "$print_file" = "1" ] && [ "$progress_flag" != "1" ]; then
+    show_progress=0
+fi
 
 if [ "$scenario" = "fail" ]; then
     echo "ERROR: fake download failure" >&2
     exit 7
 fi
 
-printf '%s\n' 'PROG|0|100|NA|NA'
-if [ "$slow" = "1" ]; then
-    sleep 1
-    printf '%s\n' 'PROG|25|100|25.0|3'
-    sleep 1
+if [ "$show_progress" = "1" ]; then
+    printf '%s\n' 'PROG|0|100|NA|NA'
+    if [ "$slow" = "1" ]; then
+        sleep 1
+        printf '%s\n' 'PROG|25|100|25.0|3'
+        sleep 1
+        printf '%s\n' 'PROG|50|100|25.0|2'
+        sleep 1
+    fi
     printf '%s\n' 'PROG|50|100|25.0|2'
-    sleep 1
+    printf '%s\n' 'PROG|100|100|25.0|0'
+    printf '%s\n' 'POST|finished'
 fi
-printf '%s\n' 'PROG|50|100|25.0|2'
-printf '%s\n' 'PROG|100|100|25.0|0'
-printf '%s\n' 'POST|finished'
 if [ "$print_file" = "1" ]; then
     printf '%s\n' 'file:/tmp/fake-output.mp4'
 fi

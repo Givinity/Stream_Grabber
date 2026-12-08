@@ -240,8 +240,7 @@ pub fn cancel_download<R: Runtime>(
         .queue
         .lock()
         .map_err(lock_error)?
-        .remove(&task_id)
-        .map_err(|error| error.to_string())?;
+        .remove_if_present(&task_id);
     let deleted = state
         .repository
         .lock()

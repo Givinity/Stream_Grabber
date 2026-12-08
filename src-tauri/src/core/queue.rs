@@ -160,13 +160,18 @@ impl QueueManager {
     /// deliberately different from a lifecycle transition because cancelled
     /// tasks are not part of the public status enum.
     pub fn remove(&mut self, id: &str) -> Result<DownloadStatus, QueueError> {
-        let status = self
-            .tasks
-            .remove(id)
-            .ok_or_else(|| QueueError::UnknownTask(id.to_owned()))?;
+        self.remove_if_present(id)
+            .ok_or_else(|| QueueError::UnknownTask(id.to_owned()))
+    }
+
+    /// Removes a task from the scheduler if it was registered in this process.
+    /// Persisted terminal tasks are not re-registered on startup, but can still
+    /// be deleted from the repository.
+    pub fn remove_if_present(&mut self, id: &str) -> Option<DownloadStatus> {
+        let status = self.tasks.remove(id);
         self.queued.retain(|queued_id| queued_id != id);
         self.active.remove(id);
-        Ok(status)
+        status
     }
 
     pub fn status(&self, id: &str) -> Option<&DownloadStatus> {
@@ -267,5 +272,11 @@ mod tests {
         assert_eq!(queue.remove("one").unwrap(), DownloadStatus::Downloading);
         assert!(queue.snapshot().active.is_empty());
         assert!(queue.status("one").is_none());
+    }
+
+    #[test]
+    fn remove_if_present_handles_tasks_not_registered_after_restart() {
+        let mut queue = QueueManager::new(1).unwrap();
+        assert_eq!(queue.remove_if_present("persisted-completed-task"), None);
     }
 }

@@ -19,4 +19,8 @@ describe('DownloadItem view helpers', () => {
     expect(taskPercent(task, -1)).toBe(0);
     expect(taskPercent(task)).toBe(50);
   });
+
+  it('shows a completed task as 100% even when the file size was unknown', () => {
+    expect(taskPercent({ status: 'Completed', totalBytes: 0 } as DownloadTask)).toBe(100);
+  });
 });

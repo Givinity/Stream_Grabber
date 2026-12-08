@@ -53,6 +53,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .add-download-modal form, .settings-modal form { display: grid; gap: 16px; }
 .add-download-modal label, .settings-modal label { display: grid; gap: 7px; color: #e5e7eb; }
 .add-download-modal input, .add-download-modal select, .settings-modal input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #4b5563; border-radius: 8px; color: #f9fafb; background: #111827; }
+.add-download-modal select { color-scheme: dark; }
+.add-download-modal option { color: #f9fafb; background: #111827; }
 .add-download-modal__url-row { display: flex; gap: 8px; }
 .add-download-modal__preview { display: flex; gap: 12px; align-items: center; padding: 12px; border-radius: 10px; background: #111827; }
 .add-download-modal__preview img { width: 96px; height: 60px; object-fit: cover; border-radius: 6px; }
