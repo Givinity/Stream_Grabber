@@ -274,7 +274,9 @@ impl std::error::Error for ProgressParseError {}
 
 /// Parses the fixed output produced by yt-dlp's progress templates.
 pub fn parse_line(id: &str, line: &str) -> Result<Option<RunnerEvent>, ProgressParseError> {
-    if let Some(payload) = line.strip_prefix("download:PROG|") {
+    // The `download:` / `postprocess:` part of --progress-template selects
+    // the event type; yt-dlp does not include that selector in emitted output.
+    if let Some(payload) = line.strip_prefix("PROG|") {
         let fields: Vec<&str> = payload.split('|').collect();
         if fields.len() != 4 {
             return Err(ProgressParseError::InvalidFieldCount {
@@ -300,12 +302,12 @@ pub fn parse_line(id: &str, line: &str) -> Result<Option<RunnerEvent>, ProgressP
         })));
     }
 
-    if line.starts_with("postprocess:POST|") {
+    if line.starts_with("POST|") {
         return Ok(Some(RunnerEvent::PostProcessing));
     }
 
     // yt-dlp can write unrelated diagnostics to stdout; the runner ignores them.
-    if line.starts_with("download:") || line.starts_with("postprocess:") {
+    if line.starts_with("PROG|") || line.starts_with("POST|") {
         return Err(ProgressParseError::InvalidPrefix);
     }
     Ok(None)
@@ -388,7 +390,7 @@ mod tests {
 
     #[test]
     fn parses_download_progress_and_calculates_percent() {
-        let event = parse_line("task-1", "download:PROG|512|1024|128.5|4").unwrap();
+        let event = parse_line("task-1", "PROG|512|1024|128.5|4").unwrap();
 
         assert_eq!(
             event,
@@ -405,7 +407,7 @@ mod tests {
 
     #[test]
     fn parses_unknown_sizes_and_post_processing() {
-        let progress = parse_line("task-1", "download:PROG|10|NA|NA|NA").unwrap();
+        let progress = parse_line("task-1", "PROG|10|NA|NA|NA").unwrap();
         assert_eq!(
             progress,
             Some(RunnerEvent::Progress(DownloadProgress {
@@ -418,7 +420,7 @@ mod tests {
             }))
         );
         assert_eq!(
-            parse_line("task-1", "postprocess:POST|finished").unwrap(),
+            parse_line("task-1", "POST|finished").unwrap(),
             Some(RunnerEvent::PostProcessing)
         );
         assert_eq!(
@@ -430,11 +432,11 @@ mod tests {
     #[test]
     fn rejects_malformed_progress() {
         assert!(matches!(
-            parse_line("task-1", "download:PROG|1|2"),
+            parse_line("task-1", "PROG|1|2"),
             Err(ProgressParseError::InvalidFieldCount { .. })
         ));
         assert!(matches!(
-            parse_line("task-1", "download:PROG|bad|2|3|4"),
+            parse_line("task-1", "PROG|bad|2|3|4"),
             Err(ProgressParseError::InvalidNumber {
                 field: "downloaded_bytes",
                 ..

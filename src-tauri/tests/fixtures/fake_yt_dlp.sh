@@ -32,17 +32,17 @@ if [ "$scenario" = "fail" ]; then
     exit 7
 fi
 
-printf '%s\n' 'download:PROG|0|100|NA|NA'
+printf '%s\n' 'PROG|0|100|NA|NA'
 if [ "$slow" = "1" ]; then
     sleep 1
-    printf '%s\n' 'download:PROG|25|100|25.0|3'
+    printf '%s\n' 'PROG|25|100|25.0|3'
     sleep 1
-    printf '%s\n' 'download:PROG|50|100|25.0|2'
+    printf '%s\n' 'PROG|50|100|25.0|2'
     sleep 1
 fi
-printf '%s\n' 'download:PROG|50|100|25.0|2'
-printf '%s\n' 'download:PROG|100|100|25.0|0'
-printf '%s\n' 'postprocess:POST|finished'
+printf '%s\n' 'PROG|50|100|25.0|2'
+printf '%s\n' 'PROG|100|100|25.0|0'
+printf '%s\n' 'POST|finished'
 if [ "$print_file" = "1" ]; then
     printf '%s\n' 'file:/tmp/fake-output.mp4'
 fi
