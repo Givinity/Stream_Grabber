@@ -7,7 +7,7 @@ Desktop-приложение для постановки видео на заг�
 
 - Linux x86_64: Debian-пакет `.deb`.
 - Windows x86_64: MSI installer.
-- macOS arm64: DMG installer.
+- macOS arm64: DMG installer (GitHub-hosted `macos-15` runner).
 
 Windows/macOS installers сейчас публикуются только как unsigned prerelease.
 Для стабильного распространения нужны Authenticode signing на Windows и Apple

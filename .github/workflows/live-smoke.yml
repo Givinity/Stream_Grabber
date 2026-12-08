@@ -24,7 +24,10 @@ jobs:
       - name: Install yt-dlp
         run: |
           sudo apt-get update
-          sudo apt-get install --yes yt-dlp
+          sudo apt-get install --yes \
+            build-essential pkg-config curl file libglib2.0-dev \
+            libayatana-appindicator3-dev libssl-dev libwebkit2gtk-4.1-dev \
+            libxdo-dev librsvg2-dev yt-dlp
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable

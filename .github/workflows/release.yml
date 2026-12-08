@@ -22,7 +22,7 @@ jobs:
           - os: windows-latest
             bundle: msi
             package: src-tauri/target/release/bundle/msi/*.msi
-          - os: macos-14
+          - os: macos-15
             bundle: dmg
             package: src-tauri/target/release/bundle/dmg/*.dmg
     steps:
@@ -36,7 +36,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes \
-            build-essential curl file libayatana-appindicator3-dev libssl-dev \
+            build-essential pkg-config curl file libglib2.0-dev \
+            libayatana-appindicator3-dev libssl-dev \
             libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev
 
       - name: Setup Node.js
