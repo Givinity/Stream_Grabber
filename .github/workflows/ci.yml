@@ -1,0 +1,172 @@
+name: CI quality gates
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend tests and types
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=low
+
+      - name: Audit dependency tree
+        run: npm audit --audit-level=low
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Frontend tests
+        run: npm test
+
+      - name: Frontend production build
+        run: npm run build
+
+  backend:
+    name: Rust format and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: rustfmt
+
+      - name: Rust format check
+        run: cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
+
+      - name: Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+  rust-advisories:
+    name: Rust dependency advisories
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked --version 0.22.3
+
+      - name: Check Rust advisories
+        run: cargo deny --manifest-path src-tauri/Cargo.toml --locked check advisories
+
+  linux-package:
+    name: Linux package install smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Tauri Linux prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential curl file libayatana-appindicator3-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Debian package
+        run: npm run tauri build -- --bundles deb -- --locked
+
+      - name: Install and verify package
+        shell: bash
+        run: |
+          package="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$package"
+          package_name="$(dpkg-deb --field "$package" Package)"
+          sudo apt-get install --yes "./$package"
+          test "$(dpkg-query --show --showformat='${Status}' "$package_name")" = 'install ok installed'
+          test -x /usr/bin/yt-tweak
+
+  cross-platform-packages:
+    name: ${{ matrix.os }} ${{ matrix.bundle }} package smoke
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundle: msi
+            package: src-tauri/target/release/bundle/msi/*.msi
+          - os: macos-14
+            bundle: dmg
+            package: src-tauri/target/release/bundle/dmg/*.dmg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build installer
+        run: npm run tauri build -- --bundles ${{ matrix.bundle }} -- --locked
+
+      - name: Smoke extract Windows MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/smoke-install-msi.ps1
+
+      - name: Smoke mount macOS DMG
+        if: runner.os == 'macOS'
+        run: bash scripts/smoke-install-dmg.sh
+
+      - name: Upload unsigned CI package
+        uses: actions/upload-artifact@v4
+        with:
+          name: stream-grabber-${{ matrix.os }}-${{ matrix.bundle }}
+          path: ${{ matrix.package }}
+          if-no-files-found: error

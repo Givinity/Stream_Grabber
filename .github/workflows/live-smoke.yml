@@ -1,0 +1,35 @@
+name: Live smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metadata-smoke:
+    name: Opt-in yt-dlp metadata smoke
+    runs-on: ubuntu-24.04
+    env:
+      LIVE_SMOKE: '1'
+      LIVE_SMOKE_URL: ${{ secrets.LIVE_SMOKE_URL }}
+      YT_DLP_BIN: yt-dlp
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require configured smoke URL
+        run: test -n "$LIVE_SMOKE_URL"
+
+      - name: Install yt-dlp
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes yt-dlp
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Run live smoke test
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --test live_smoke

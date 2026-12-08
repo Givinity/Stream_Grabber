@@ -1,0 +1,133 @@
+name: Desktop preview release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-installers:
+    name: Build ${{ matrix.os }} ${{ matrix.bundle }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            bundle: deb
+            package: src-tauri/target/release/bundle/deb/*.deb
+          - os: windows-latest
+            bundle: msi
+            package: src-tauri/target/release/bundle/msi/*.msi
+          - os: macos-14
+            bundle: dmg
+            package: src-tauri/target/release/bundle/dmg/*.dmg
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Linux prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            build-essential curl file libayatana-appindicator3-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Verify release version
+        shell: bash
+        run: |
+          tauri_version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          cargo_version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)"
+          test "$GITHUB_REF_NAME" = "v$tauri_version"
+          test "$tauri_version" = "$cargo_version"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=low
+
+      - name: Audit dependency tree
+        run: npm audit --audit-level=low
+
+      - name: Build installer
+        run: npm run tauri build -- --bundles ${{ matrix.bundle }} -- --locked
+
+      - name: Smoke install Debian package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          package="$(find src-tauri/target/release/bundle/deb -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$package"
+          package_name="$(dpkg-deb --field "$package" Package)"
+          sudo apt-get install --yes "./$package"
+          test "$(dpkg-query --show --showformat='${Status}' "$package_name")" = 'install ok installed'
+          test -x /usr/bin/yt-tweak
+
+      - name: Smoke extract Windows MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/smoke-install-msi.ps1
+
+      - name: Smoke mount macOS DMG
+        if: runner.os == 'macOS'
+        run: bash scripts/smoke-install-dmg.sh
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: stream-grabber-${{ matrix.os }}-${{ matrix.bundle }}
+          path: ${{ matrix.package }}
+          if-no-files-found: error
+
+  publish-preview:
+    name: Publish unsigned preview assets
+    needs: build-installers
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download platform installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: stream-grabber-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create checksums
+        shell: bash
+        run: |
+          cd artifacts
+          test -n "$(find . -maxdepth 1 -type f -name '*.deb' -print -quit)"
+          test -n "$(find . -maxdepth 1 -type f -name '*.msi' -print -quit)"
+          test -n "$(find . -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          sha256sum ./*.deb ./*.msi ./*.dmg > SHA256SUMS
+
+      - name: Create unsigned GitHub preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/*.deb artifacts/*.msi artifacts/*.dmg artifacts/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --prerelease \
+            --generate-notes \
+            --title "UNSIGNED PREVIEW — Stream Grabber $GITHUB_REF_NAME"

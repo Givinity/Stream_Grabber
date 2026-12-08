@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ "$1" = "-version" ]; then
+    echo 'ffmpeg version e2e-fake'
+    exit 0
+fi
+exit 0

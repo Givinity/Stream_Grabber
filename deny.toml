@@ -1,0 +1,3 @@
+[advisories]
+ignore = []
+unmaintained = "workspace"
